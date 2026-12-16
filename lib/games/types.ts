@@ -63,7 +63,18 @@ export interface Entry {
 /** Wer gibt in der ersten Runde eines Spiels? Innerhalb eines Spiels geht es reihum. */
 export type DealerMode = "dayLeader" | "lastGameWinner";
 
-export type FtnSequence = "up-down" | "up" | "down" | "constant";
+/** Ablauf der Kartenzahlen; "-even"/"-odd" = nur gerade/ungerade Kartenzahlen. "constant" nur noch für ältere Spiele. */
+export type FtnSequence =
+  | "up-down"
+  | "up-down-even"
+  | "up-down-odd"
+  | "up"
+  | "up-even"
+  | "up-odd"
+  | "down"
+  | "down-even"
+  | "down-odd"
+  | "constant";
 
 export interface FtnScoring {
   /** Grundpunkte bei genau getroffener Ansage */

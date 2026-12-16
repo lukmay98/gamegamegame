@@ -13,7 +13,7 @@ import { PlayersSheet } from "@/components/players-sheet";
 import { ShareSheet } from "@/components/share-sheet";
 import { Sheet } from "@/components/sheet";
 import { ErrorBox, Page, Spinner, TopBar } from "@/components/ui";
-import { createGame, deleteSession, leaveSession, saveEntry, setSessionStatus } from "@/lib/actions";
+import { deleteSession, leaveSession, saveEntry, setSessionStatus } from "@/lib/actions";
 import { GAMES, type Entry, type GameId, type Player, type Round } from "@/lib/games";
 import { ensureSignedIn, errorText, supabase } from "@/lib/supabase";
 import { useLiveSession } from "@/lib/use-live-session";
@@ -270,6 +270,7 @@ function SessionView({ sessionId, me }: { sessionId: string; me: string | null }
         playerCount={data.players.length}
         players={data.players}
         askWriter={askWriter}
+        sessionConfig={session.config}
         onCreated={(id) => {
           setNewGame(false);
           setTab(id);
@@ -278,25 +279,14 @@ function SessionView({ sessionId, me }: { sessionId: string; me: string | null }
       />
       <HomeSheet
         open={homeOpen}
-        players={data.players}
-        askWriter={askWriter}
-        lastWriterId={games.at(-1)?.writer_player_id ?? null}
         onClose={() => setHomeOpen(false)}
         onSettle={() => {
           setHomeOpen(false);
           setTab("evening");
         }}
-        onAnother={async (writerId) => {
-          const lastGame = games.at(-1);
-          try {
-            const id = await createGame(session.id, (lastGame?.number ?? 0) + 1, lastGame?.config ?? session.config, writerId);
-            setHomeOpen(false);
-            setTab(id);
-          } catch (e) {
-            setSaveError(errorText(e));
-            setHomeOpen(false);
-          }
-          await refresh();
+        onAnother={() => {
+          setHomeOpen(false);
+          setNewGame(true);
         }}
       />
       <ShareSheet open={share} onClose={() => setShare(false)} code={session.code} name={session.name} />
