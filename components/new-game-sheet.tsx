@@ -22,9 +22,11 @@ export function NewGameSheet({
   onCreated,
   players,
   askWriter,
+  sessionConfig,
 }: {
   players: Player[];
   askWriter: boolean;
+  sessionConfig: FtnConfig | FreeConfig;
   open: boolean;
   onClose: () => void;
   sessionId: string;
@@ -36,7 +38,7 @@ export function NewGameSheet({
   if (!open) return null;
   return (
     <Sheet open onClose={onClose} title="Neues Spiel">
-      <NewGameForm sessionId={sessionId} game={game} games={games} playerCount={playerCount} onCreated={onCreated} players={players} askWriter={askWriter} />
+      <NewGameForm sessionId={sessionId} game={game} games={games} playerCount={playerCount} onCreated={onCreated} players={players} askWriter={askWriter} sessionConfig={sessionConfig} />
     </Sheet>
   );
 }
@@ -49,9 +51,11 @@ function NewGameForm({
   onCreated,
   players,
   askWriter,
+  sessionConfig,
 }: {
   players: Player[];
   askWriter: boolean;
+  sessionConfig: FtnConfig | FreeConfig;
   sessionId: string;
   game: GameId;
   games: Game[];
@@ -59,9 +63,12 @@ function NewGameForm({
   onCreated: (id: string | null) => void;
 }) {
   const last = games.at(-1);
-  const [ftnBase, setFtnBase] = useState<FtnConfig>(() =>
-    last ? normalizeFtnConfig(last.config as Partial<FtnConfig>) : defaultFtnConfig(playerCount),
-  );
+  // Regeln vom letzten Spiel, der Ablauf aber aus der Spieltag-Einstellung
+  const [ftnBase, setFtnBase] = useState<FtnConfig>(() => {
+    const base = last ? normalizeFtnConfig(last.config as Partial<FtnConfig>) : defaultFtnConfig(playerCount);
+    const daySequence = (sessionConfig as Partial<FtnConfig>)?.sequence;
+    return daySequence && daySequence !== "constant" ? { ...base, sequence: daySequence } : base;
+  });
   const [maxOverride, setMaxOverride] = useState<number | null>(() => overrideFrom(ftnBase, playerCount));
   const [free, setFree] = useState<FreeConfig>(() => (last ? { ...defaultFreeConfig(), ...(last.config as FreeConfig) } : defaultFreeConfig()));
   const [busy, setBusy] = useState(false);

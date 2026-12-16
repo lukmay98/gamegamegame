@@ -2,15 +2,8 @@
 
 import { useState } from "react";
 import type { FreeConfig, FtnConfig, FtnScoring, FtnSequence } from "@/lib/games";
-import { cardPlan, DEALER_MODES, FTN_PRESETS, maxCardsFor } from "@/lib/games/ftn";
+import { cardPlan, DEALER_MODES, FTN_PRESETS, maxCardsFor, SEQUENCES, sequenceLabel } from "@/lib/games/ftn";
 import { Stepper, Toggle } from "./ui";
-
-const SEQUENCES: { id: FtnSequence; label: string }[] = [
-  { id: "up-down", label: "Rauf & runter" },
-  { id: "up", label: "Nur rauf" },
-  { id: "down", label: "Nur runter" },
-  { id: "constant", label: "Immer gleich" },
-];
 
 /** Höchste Kartenzahl: manuell gesetzter Wert (gedeckelt) oder das Maximum. */
 export function effectiveFtn(base: FtnConfig, maxOverride: number | null, playerCount: number): FtnConfig {
@@ -81,26 +74,33 @@ export function FtnSettings({
             </div>
 
             <div>
-              <div className="label">Ablauf</div>
-              <div className="grid grid-cols-2 gap-2">
+              <label className="label" htmlFor="sequence">Ablauf</label>
+              <select
+                id="sequence"
+                className="input"
+                style={{ background: "var(--color-surface-soft)" }}
+                value={ftn.sequence}
+                onChange={(e) => setFtn((c) => ({ ...c, sequence: e.target.value as FtnSequence }))}
+              >
+                {/* älteres Spiel mit „Immer gleich“: Wert anzeigen, aber nicht mehr anbieten */}
+                {!SEQUENCES.some((s) => s.id === ftn.sequence) && (
+                  <option value={ftn.sequence} disabled>
+                    {sequenceLabel(ftn.sequence)}
+                  </option>
+                )}
                 {SEQUENCES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    className={`btn ${ftn.sequence === s.id ? "btn-primary" : "btn-ghost"} !py-2 text-sm`}
-                    onClick={() => setFtn((c) => ({ ...c, sequence: s.id }))}
-                  >
+                  <option key={s.id} value={s.id}>
                     {s.label}
-                  </button>
+                  </option>
                 ))}
-              </div>
+              </select>
               {ftn.sequence !== "constant" && (
                 <div className="mt-3">
                   <Toggle
                     checked={ftn.peakTwice}
                     onChange={(v) => setFtn((c) => ({ ...c, peakTwice: v }))}
                     label="Höchste Runde zweimal spielen"
-                    hint={`Die Runde mit ${ftn.maxCards} Karten wird doppelt gespielt.`}
+                    hint={`Die Runde mit ${Math.max(...plan)} Karten wird doppelt gespielt.`}
                   />
                 </div>
               )}

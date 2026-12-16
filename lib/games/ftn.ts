@@ -1,4 +1,4 @@
-import type { DealerMode, Entry, FtnConfig, FtnScoring, Player, Round } from "./types";
+import type { DealerMode, Entry, FtnConfig, FtnScoring, FtnSequence, Player, Round } from "./types";
 
 // "Fuck the Neighbour" in der Stiche-ansagen-Variante:
 // Jede Runde bekommt jeder Spieler N Karten, sagt an, wie viele Stiche er
@@ -56,22 +56,47 @@ export function maxCardsFor(playerCount: number, deckSize = DEFAULT_DECK_SIZE): 
   return Math.max(1, Math.floor(total / playerCount));
 }
 
-/** Kartenplan für die ganze Partie, z. B. 1,2,…,max,(max),…,2,1 */
+/** Wählbare Abläufe (Reihenfolge = Reihenfolge im Auswahlmenü). */
+export const SEQUENCES: { id: FtnSequence; label: string }[] = [
+  { id: "up-down", label: "Rauf & Runter" },
+  { id: "up-down-even", label: "Rauf & Runter nur Gerade" },
+  { id: "up-down-odd", label: "Rauf & Runter nur Ungerade" },
+  { id: "up", label: "Nur Rauf" },
+  { id: "up-even", label: "Nur Rauf nur Gerade" },
+  { id: "up-odd", label: "Nur Rauf nur Ungerade" },
+  { id: "down", label: "Nur Runter" },
+  { id: "down-even", label: "Nur Runter nur Gerade" },
+  { id: "down-odd", label: "Nur Runter nur Ungerade" },
+];
+
+/** Bezeichnung eines Ablaufs (auch für das alte "Immer gleich"). */
+export function sequenceLabel(s: FtnSequence): string {
+  return SEQUENCES.find((x) => x.id === s)?.label ?? "Immer gleich";
+}
+
+/** Kartenplan für das ganze Spiel, z. B. 1,2,…,max,(max),…,2,1 */
 export function cardPlan(config: Pick<FtnConfig, "maxCards" | "sequence"> & { peakTwice?: boolean }): number[] {
   const max = Math.max(1, Math.floor(config.maxCards));
-  const up = Array.from({ length: max }, (_, i) => i + 1);
   const twice = !!config.peakTwice;
-  switch (config.sequence) {
+  if (config.sequence === "constant") return Array.from({ length: max }, () => max);
+  const parity = config.sequence.endsWith("-even") ? "even" : config.sequence.endsWith("-odd") ? "odd" : null;
+  const dir = config.sequence.replace(/-(even|odd)$/, "");
+  let up = Array.from({ length: max }, (_, i) => i + 1);
+  if (parity === "even") up = up.filter((n) => n % 2 === 0);
+  if (parity === "odd") up = up.filter((n) => n % 2 === 1);
+  if (up.length === 0) up = [max]; // z. B. "nur Gerade" bei höchstens 1 Karte
+  const peak = up[up.length - 1];
+  switch (dir) {
     case "up":
-      return twice ? [...up, max] : up;
-    case "down":
-      return twice ? [max, ...up.reverse()] : up.reverse();
-    case "constant":
-      return Array.from({ length: max }, () => max);
+      return twice ? [...up, peak] : up;
+    case "down": {
+      const down = [...up].reverse();
+      return twice ? [peak, ...down] : down;
+    }
     case "up-down":
     default: {
       const down = up.slice(0, -1).reverse();
-      return twice ? [...up, max, ...down] : [...up, ...down];
+      return twice ? [...up, peak, ...down] : [...up, ...down];
     }
   }
 }

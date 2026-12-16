@@ -14,6 +14,7 @@ export function ScoreGrid({
   rounds,
   cell,
   roundLabel,
+  columnTitle,
   totals,
   totalSub,
   selectedId,
@@ -27,6 +28,8 @@ export function ScoreGrid({
   rounds: Round[];
   cell: (round: Round, player: Player) => ReactNode;
   roundLabel?: (round: Round) => ReactNode;
+  /** Spaltenkopf (Standard: Rundennummer; bei FTN die Kartenzahl) */
+  columnTitle?: (round: Round) => ReactNode;
   totals: Record<string, number>;
   totalSub?: (player: Player) => ReactNode;
   selectedId?: string | null;
@@ -85,7 +88,7 @@ export function ScoreGrid({
                         style={{ background: sel ? "var(--color-accent-soft)" : undefined }}
                         onClick={() => onSelect?.(r.id)}
                       >
-                        <span className="block leading-tight">{r.round_number}</span>
+                        <span className="block leading-tight">{columnTitle ? columnTitle(r) : r.round_number}</span>
                         {roundLabel && <span className="block text-[10px] font-normal leading-tight" style={{ color: "var(--color-text-muted)" }}>{roundLabel(r)}</span>}
                       </th>
                     );

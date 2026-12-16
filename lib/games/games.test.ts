@@ -38,6 +38,16 @@ test("card plan", () => {
   assert.deepEqual(cardPlan({ maxCards: 3, sequence: "down", peakTwice: true }), [3, 3, 2, 1]);
   assert.deepEqual(cardPlan({ maxCards: 3, sequence: "up", peakTwice: true }), [1, 2, 3, 3]);
   assert.deepEqual(cardPlan({ maxCards: 1, sequence: "up-down" }), [1]);
+  // gerade / ungerade
+  assert.deepEqual(cardPlan({ maxCards: 12, sequence: "up-down-even", peakTwice: true }), [2, 4, 6, 8, 10, 12, 12, 10, 8, 6, 4, 2]);
+  assert.deepEqual(cardPlan({ maxCards: 12, sequence: "up-down-odd", peakTwice: true }), [1, 3, 5, 7, 9, 11, 11, 9, 7, 5, 3, 1]);
+  assert.deepEqual(cardPlan({ maxCards: 7, sequence: "up-down-even" }), [2, 4, 6, 4, 2]);
+  assert.deepEqual(cardPlan({ maxCards: 6, sequence: "up-even" }), [2, 4, 6]);
+  assert.deepEqual(cardPlan({ maxCards: 6, sequence: "up-odd", peakTwice: true }), [1, 3, 5, 5]);
+  assert.deepEqual(cardPlan({ maxCards: 6, sequence: "down-even", peakTwice: true }), [6, 6, 4, 2]);
+  assert.deepEqual(cardPlan({ maxCards: 6, sequence: "down-odd" }), [5, 3, 1]);
+  assert.deepEqual(cardPlan({ maxCards: 1, sequence: "up-even" }), [1]); // keine gerade Zahl möglich
+  assert.deepEqual(cardPlan({ maxCards: 3, sequence: "constant" }), [3, 3, 3]); // ältere Spiele
   const cfg = { ...defaultFtnConfig(4), maxCards: 3 };
   assert.equal(cfg.peakTwice, true); // Standard: höchste Runde zweimal
   assert.equal(cardsForRound(cfg, 3), 3);

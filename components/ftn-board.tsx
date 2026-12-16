@@ -97,7 +97,7 @@ export function FtnBoard({
   }
 
   async function removeLast() {
-    if (!last || !confirm(`Runde ${last.round_number} mit allen Einträgen löschen?`)) return;
+    if (!last || !confirm(`Letzte Runde (${karten(last.cards ?? 0)}) mit allen Einträgen löschen?`)) return;
     setSelectedId(null);
     await run(() => deleteRound(last.id));
   }
@@ -105,6 +105,22 @@ export function FtnBoard({
   async function finish() {
     setSelectedId(null);
     await run(() => setGameStatus(game.id, "finished"));
+    onFinished?.();
+  }
+
+  // Vorzeitig beenden: Stand nach der letzten abgeschlossenen Runde zählt, eine angefangene Runde wird verworfen
+  const [endOpen, setEndOpen] = useState(false);
+  const openRound = last && last.phase !== "done" ? last : null;
+  const lastDone = [...rounds].reverse().find((r) => r.phase === "done") ?? null;
+  async function finishEarly() {
+    setEndOpen(false);
+    setSelectedId(null);
+    setBusy(true);
+    await run(async () => {
+      if (openRound) await deleteRound(openRound.id);
+      await setGameStatus(game.id, "finished");
+    });
+    setBusy(false);
     onFinished?.();
   }
 
@@ -146,7 +162,7 @@ export function FtnBoard({
 
       {!viewer && !finished && !last && (
         <button className="btn btn-accent w-full !py-3.5 text-base mb-5" disabled={busy || players.length < 1} onClick={nextRound}>
-          Runde 1 starten · {plan[0]} Karte{plan[0] === 1 ? "" : "n"}
+          Mit {karten(plan[0])} starten
         </button>
       )}
 
@@ -177,7 +193,7 @@ export function FtnBoard({
             </button>
           ) : (
             <button className="btn btn-accent w-full !py-3.5 text-base" disabled={busy} onClick={nextRound}>
-              Nächste Runde · {plan[Math.min(last.round_number + 1, plan.length) - 1]} Karten
+              Weiter mit {karten(plan[Math.min(last.round_number + 1, plan.length) - 1])}
             </button>
           )}
         </div>
@@ -186,11 +202,11 @@ export function FtnBoard({
       {rounds.length > 0 && (
         <ScoreGrid
           title="Spielblock"
-          subtitle={`Runde ${rounds.length} von ${plan.length}`}
+          subtitle={`${rounds.length} von ${plan.length}`}
           players={sortedPlayers}
           rounds={rounds}
           totals={totals.totals}
-          roundLabel={(r) => `${r.cards} K.`}
+          columnTitle={(r) => r.cards}
           totalSub={(p) => (totals.played[p.id] ? `${totals.hits[p.id]}/${totals.played[p.id]} ✓` : null)}
           selectedId={finished && !selectedId ? null : (selected?.id ?? null)}
           onSelect={setSelectedId}
@@ -225,22 +241,37 @@ export function FtnBoard({
             </button>
             {selected.id === last?.id ? (
               <button className="btn btn-ghost text-sm" onClick={() => void removeLast()}>
-                Runde {last.round_number} löschen
+                Letzte Runde löschen ({karten(last.cards ?? 0)})
               </button>
             ) : (
               <span />
             )}
           </div>
           {!planDone && (
-            <button className="btn btn-ghost w-full text-sm" onClick={() => confirm("Spiel jetzt beenden?") && void finish()}>
+            <button className="btn btn-ghost w-full text-sm" onClick={() => setEndOpen(true)}>
               Spiel vorzeitig beenden
             </button>
           )}
         </div>
       )}
 
+      <Sheet open={endOpen} onClose={() => setEndOpen(false)} title="Spiel vorzeitig beenden?">
+        <p className="text-sm mb-4">
+          {lastDone ? `Der Stand nach der Runde mit ${karten(lastDone.cards ?? 0)} wird übernommen.` : "Es wurde noch keine Runde abgeschlossen – das Spiel zählt mit 0 Punkten."}
+          {openRound && ` Die angefangene Runde mit ${karten(openRound.cards ?? 0)} wird verworfen.`}
+        </p>
+        <div className="flex flex-col gap-2">
+          <button className="btn btn-accent w-full !py-3.5 text-base" disabled={busy} onClick={() => void finishEarly()}>
+            Spiel beenden
+          </button>
+          <button className="btn btn-ghost w-full !py-3.5 text-base" onClick={() => setEndOpen(false)}>
+            Abbrechen
+          </button>
+        </div>
+      </Sheet>
+
       {selected && (
-        <Sheet open={dealerOpen} onClose={() => setDealerOpen(false)} title={`Geber in Runde ${selected.round_number}`}>
+        <Sheet open={dealerOpen} onClose={() => setDealerOpen(false)} title={`Geber bei ${karten(selected.cards ?? 0)}`}>
           <div className="grid grid-cols-2 gap-2">
             {sortedPlayers.map((p) => {
               const active = p.id === selected.dealer_player_id;
@@ -259,6 +290,11 @@ export function FtnBoard({
       )}
     </>
   );
+}
+
+/** „1 Karte“ / „5 Karten“ */
+function karten(n: number) {
+  return `${n} Karte${n === 1 ? "" : "n"}`;
 }
 
 function sumBids(entries: Entry[], roundId: string) {
@@ -293,6 +329,8 @@ function RoundCard({
   backLabel: string;
 }) {
   const [editDone, setEditDone] = useState(false);
+  // nach „Ansagen ändern“: Richtig/Falsch frei neu markieren, bevor die Runde wieder abgeschlossen wird
+  const [remark, setRemark] = useState(false);
   const cards = round.cards ?? 1;
   const phase = round.phase;
   // Reihenfolge im Block bleibt immer die Sitzordnung – nur das Geber-Zeichen wandert
@@ -349,7 +387,7 @@ function RoundCard({
     const e = entry(p.id);
     if (!e || e.bid == null) return;
     setBlocked(null);
-    if (phase === "done") {
+    if (phase === "done" && !remark) {
       const next = e.hit === false ? true : false;
       const err = roundProblem(cards, rows({ pid: p.id, hit: next }), askTricks);
       if (err) {
@@ -365,7 +403,11 @@ function RoundCard({
   }
 
   const statusText =
-    phase === "bidding" ? "Stiche ansagen" : phase === "playing" ? "Wer lag daneben? Antippen" : "Runde abgeschlossen";
+    phase === "bidding" || editDone
+      ? "Stiche ansagen"
+      : phase === "playing" || remark
+        ? "Wer lag daneben? Antippen"
+        : "Runde abgeschlossen";
 
   return (
     <section className="card p-4 mb-5">
@@ -373,12 +415,9 @@ function RoundCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display font-bold text-lg leading-tight">
-            Runde {round.round_number}
-            <span className="font-normal text-sm ml-2" style={{ color: "var(--color-text-muted)" }}>
-              {cards} Karte{cards === 1 ? "" : "n"}
-            </span>
+            {karten(cards)}
           </h2>
-          <p className="text-sm font-semibold mt-0.5" style={{ color: phase === "done" ? "var(--color-good)" : "var(--color-ink-soft)" }}>
+          <p className="text-sm font-semibold mt-0.5" style={{ color: phase === "done" && !editDone && !remark ? "var(--color-good)" : "var(--color-ink-soft)" }}>
             {statusText}
           </p>
         </div>
@@ -455,8 +494,16 @@ function RoundCard({
                   {problem} Bitte Ansagen oder danach „daneben“ korrigieren.
                 </p>
               )}
-              <button className="btn btn-primary w-full mt-3" disabled={dealerViolates || !allBids} onClick={() => setEditDone(false)}>
-                Fertig
+              <button
+                className="btn btn-primary w-full mt-3"
+                disabled={dealerViolates || !allBids}
+                onClick={() => {
+                  setBlocked(null);
+                  setEditDone(false);
+                  setRemark(true);
+                }}
+              >
+                Weiter: Wer lag daneben?
               </button>
             </>
           )}
@@ -560,12 +607,35 @@ function RoundCard({
             </>
           )}
 
-          {phase === "done" && !readOnly && (blocked || problem) && (
+          {phase === "done" && remark && !readOnly && (
+            <>
+              {problem && !missingTricks && (
+                <p className="text-xs mt-3 font-semibold" style={{ color: "var(--color-accent)" }}>
+                  {problem}
+                </p>
+              )}
+              {missingTricks && (
+                <p className="text-xs mt-3" style={{ color: "var(--color-accent)" }}>
+                  Bitte bei allen, die daneben lagen, die tatsächlichen Stiche eintragen.
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2 mt-3">
+                <button className="btn btn-ghost" onClick={() => { setRemark(false); setEditDone(true); }}>
+                  Ansagen bearbeiten
+                </button>
+                <button className="btn btn-accent" disabled={missingTricks || problem != null} onClick={() => setRemark(false)}>
+                  Runde abschließen
+                </button>
+              </div>
+            </>
+          )}
+
+          {phase === "done" && !remark && !readOnly && (blocked || problem) && (
             <p className="text-xs mt-2 font-semibold" style={{ color: "var(--color-accent)" }}>
               {blocked ?? problem}
             </p>
           )}
-          {phase === "done" && !readOnly && (
+          {phase === "done" && !remark && !readOnly && (
             <div className="flex items-center justify-between mt-3">
               <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
                 Antippen zum Korrigieren{isLast ? "" : " (ältere Runde)"}.
